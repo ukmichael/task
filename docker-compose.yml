@@ -1,0 +1,44 @@
+version: '3.8'
+
+volumes:
+  mysql_data:
+
+x-php: &common-php-container
+  build:
+    context: ./
+    dockerfile: docker/php/Dockerfile.local
+  environment:
+    - TIMEZONE
+    - COMPOSER_AUTH
+  volumes:
+    - ${SYMFONY_APP_PATH}:/var/www/app:cached
+    - ${SYMFONY_APP_PATH}/work_dir/var/log:/var/www/app/work_dir/var/log
+  depends_on:
+    - task_service_mysql
+
+services:
+  task_service_mysql:
+    image: mysql:${MYSQL_VERSION}
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    ports:
+      - '${DATABASE_HOST_PORT}:3306'
+    volumes:
+      - mysql_data:/var/lib/mysql:rw
+  task_service_rest_server:
+    image: nginx
+    volumes:
+      - ./docker/nginx/rest_server.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${SYMFONY_APP_PATH}:/var/www/app:cached
+      - ${SYMFONY_APP_PATH}/work_dir/var/log/nginx:/var/log/nginx
+    ports:
+      - '${REST_SERVER_HOST_PORT}:80'
+    depends_on:
+      - task_service_php_fpm
+    links:
+      - 'task_service_php_fpm:php_fpm'
+  task_service_php_fpm:
+    <<: *common-php-container
